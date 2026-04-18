@@ -1,0 +1,107 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                   Int             @id @default(autoincrement())
+  name                 String
+  email                String          @unique
+  password             String
+  ownedProjects        Project[]       @relation("ProjectOwner")
+  memberships          Membership[]
+  confirmedMemberships Membership[]    @relation("ConfirmedBy")
+  createdTasks         Task[]          @relation("TaskCreator")
+  doneTasks            Task[]          @relation("TaskDoer")
+  assignedTasks        Task[]          @relation("TaskAssignee")
+  suggestedTasks       SuggestedTask[] @relation("SuggestedTo")
+
+  // Kept DateTime to preserve backward compatibility with Auth JSON response
+  createdAt DateTime @default(now())
+
+  @@map("users")
+}
+
+model Project {
+  id          Int     @id @default(autoincrement())
+  name        String
+  description String?
+  ownerId     Int     @map("owner_id")
+  owner       User    @relation("ProjectOwner", fields: [ownerId], references: [id])
+  createdAt   Int     @default(dbgenerated("(strftime('%s','now'))")) @map("created_at")
+  deletedAt   Int?    @map("deleted_at")
+
+  memberships    Membership[]
+  tasks          Task[]
+  suggestedTasks SuggestedTask[]
+
+  @@index([ownerId])
+  @@index([deletedAt])
+  @@map("projects")
+}
+
+model Membership {
+  userId    Int @map("user_id")
+  projectId Int @map("project_id")
+
+  // Safe additive fix representing missing RBAC parameter
+  role String @default("MEMBER")
+
+  joinedAt    Int  @default(dbgenerated("(strftime('%s','now'))")) @map("joined_at")
+  quitAt      Int? @map("quit_at")
+  confirmedBy Int? @map("confirmed_by")
+
+  user      User    @relation(fields: [userId], references: [id])
+  project   Project @relation(fields: [projectId], references: [id])
+  confirmer User?   @relation("ConfirmedBy", fields: [confirmedBy], references: [id])
+
+  @@id([projectId, userId])
+  @@index([userId, quitAt])
+  @@map("memberships")
+}
+
+model Task {
+  id           Int     @id @default(autoincrement())
+  name         String
+  description  String?
+  projectId    Int     @map("project_id")
+  createdBy    Int?    @map("created_by")
+  createdAt    Int     @default(dbgenerated("(strftime('%s','now'))")) @map("created_at")
+  doneBy       Int?    @map("done_by")
+  doneAt       Int?    @map("done_at")
+  assignedToId Int?    @map("assigned_to_id")
+  deletedAt    Int?    @map("deleted_at")
+
+  project        Project         @relation(fields: [projectId], references: [id])
+  creator        User?           @relation("TaskCreator", fields: [createdBy], references: [id])
+  doer           User?           @relation("TaskDoer", fields: [doneBy], references: [id])
+  assignedTo     User?           @relation("TaskAssignee", fields: [assignedToId], references: [id])
+  suggestedTasks SuggestedTask[] @relation("SuggestionTask")
+
+  @@index([projectId, deletedAt])
+  @@index([assignedToId])
+  @@map("tasks")
+}
+
+model SuggestedTask {
+  id          Int     @id @default(autoincrement())
+  name        String
+  description String?
+  projectId   Int     @map("project_id")
+  userId      Int     @map("user_id")
+  suggestedAt Int     @default(dbgenerated("(strftime('%s','now'))")) @map("suggested_at")
+  status      String  @default("PENDING")
+  taskId      Int?    @map("task_id")
+
+  project Project @relation(fields: [projectId], references: [id])
+  user    User    @relation("SuggestedTo", fields: [userId], references: [id])
+  task    Task?   @relation("SuggestionTask", fields: [taskId], references: [id])
+
+  @@index([projectId])
+  @@index([userId])
+  @@map("suggested_tasks")
+}
