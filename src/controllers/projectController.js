@@ -1,5 +1,6 @@
 const prisma = require('../config/prisma');
 const axios = require('axios');
+const { z } = require('zod');
 const { PromptTemplate } = require('@langchain/core/prompts');
 const { StructuredOutputParser } = require('@langchain/core/output_parsers');
 
@@ -166,9 +167,16 @@ exports.suggestTasks = async (req, res) => {
         });
         const previousSuggestionsText = previousSuggestionsFromDB.map((t) => t.name).join(', ');
 
-        const parser = StructuredOutputParser.fromNamesAndDescriptions({
-            suggestions: "A list of exactly 3 new task suggestions, each with 'title' and 'description' fields.",
-        });
+        const parser = StructuredOutputParser.fromZodSchema(
+            z.object({
+                suggestions: z.array(
+                    z.object({
+                        title: z.string().describe('Short task title'),
+                        description: z.string().describe('Detailed task description'),
+                    })
+                ).length(3).describe('Exactly 3 task suggestions'),
+            })
+        );
 
         const formatInstructions = parser.getFormatInstructions();
 
